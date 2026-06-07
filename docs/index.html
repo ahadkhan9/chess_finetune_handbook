@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gemma 4 Chess Engineering Handbook</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Prism Syntax Highlighting -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Mermaid.js for Diagrams -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'dark',
+      securityLevel: 'loose',
+      themeVariables: {
+        background: '#12151c',
+        primaryColor: '#00f2fe',
+        primaryTextColor: '#f1f5f9',
+        lineColor: '#242936',
+        secondaryColor: '#a855f7'
+      }
+    });
+  </script>
+  
+  <!-- MathJax for rendering LaTeX formulas -->
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']]
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+
+  <!-- Reading Progress Bar -->
+  <div id="reading-progress-bar" style="position: fixed; top: 0; left: 0; height: 3px; background: var(--accent-gradient); width: 0%; z-index: 2000; transition: width 0.1s ease;"></div>
+
+  <!-- Mobile Toggle Button -->
+  <button id="mobile-toggle" class="mobile-nav-toggle" aria-label="Toggle navigation">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </button>
+
+  <div id="app-container">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-icon">♞</div>
+        <div class="logo-text">Gemma 4 Chess</div>
+        <span class="version-badge">v1.0.0</span>
+      </div>
+      
+      <div class="search-container">
+        <div class="search-wrapper">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="search-input" class="search-input" placeholder="Search (Press '/')">
+        </div>
+      </div>
+      
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">Core Handbook</div>
+          <ul class="nav-list">
+            <li class="nav-item"><a href="#overview">Project Overview</a></li>
+            <li class="nav-item"><a href="#hardware">Hardware Architecture</a></li>
+            <li class="nav-item"><a href="#dataset">Dataset Engineering</a></li>
+          </ul>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">Pipeline & Internals</div>
+          <ul class="nav-list">
+            <li class="nav-item"><a href="#reasoning">Reasoning Generation</a></li>
+            <li class="nav-item"><a href="#finetuning">Fine-Tuning Architecture</a></li>
+            <li class="nav-item"><a href="#training">Training Pipeline</a></li>
+          </ul>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">Post-Training & Ops</div>
+          <ul class="nav-list">
+            <li class="nav-item"><a href="#evaluation">Evaluation Framework</a></li>
+            <li class="nav-item"><a href="#inference">Inference System</a></li>
+            <li class="nav-item"><a href="#files">Project File Guide</a></li>
+            <li class="nav-item"><a href="#risks">Risk Register</a></li>
+            <li class="nav-item"><a href="#evolution">Future Evolution</a></li>
+          </ul>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Content Panel -->
+    <main class="main-content">
+      
+      <div class="content-body">
+        
+        <!-- SECTION 1: PROJECT OVERVIEW -->
+        <section id="overview" class="doc-section">
+          <h1>Project Overview</h1>
+          <p>Welcome to the <strong>Gemma 4 Chess Engineering Handbook</strong>. This documentation serves as a comprehensive system design and implementation guide for fine-tuning the <strong>Gemma 4 12B</strong> model into a grandmaster-level chess coach and suggestion engine. Rather than outputting plain engine scores, this model generates natural language explanations detailing the tactical and strategic reasoning behind its move choices.</p>
+          
+          <div class="alert alert-note">
+            <div class="alert-title">Target Audience</div>
+            This handbook is written for software engineers transitioning into AI infrastructure, model training, and custom adapter development. It prioritizes systems design, arithmetic modeling, resource constraint mitigation, and execution tradeoffs over high-level conceptual summaries.
+          </div>
+
+          <h2>1. What problem are we solving?</h2>
+          <p>Traditional chess engines like Stockfish compute highly optimal moves but offer zero explanation of their strategic rationale. Conversely, general LLMs understand chess notation (PGN/FEN) but lack positional tracking, leading to illegal moves and tactical blunders. We are building a model that bridges this gap: suggesting moves near Stockfish's quality while explaining the underlying strategic concepts (center control, king safety, tactical patterns) in natural language.</p>
+
+          <h2>2. Why is this approach chosen?</h2>
+          <p>We choose to fine-tune the <strong>Gemma 4 12B Instruction-tuned (it)</strong> base model. Gemma 4 provides an open-weight, unified encoder-free architecture featuring built-in reasoning mechanisms ("thinking mode"). By fine-tuning the model's thinking pathways to generate structured analysis inside <code>&lt;think&gt;</code> tags before outputting the final move, we align the LLM's autoregressive generation directly with the step-by-step calculations of a chess master.</p>
+
+          <h2>3. Why are alternatives rejected?</h2>
+          <ul>
+            <li><strong>Few-Shot Prompting:</strong> Rejected because general models suffer from context window constraints and cumulative state representation errors over long games. The probability of hallucinating an illegal move increases exponentially with game depth.</li>
+            <li><strong>Fine-tuning smaller models (e.g., E4B or 2B):</strong> Rejected because these models lack the capacity to maintain complex, internal 2D board state mappings and cannot generate high-fidelity, grammatically correct tactical rationale.</li>
+            <li><strong>PGN-only training:</strong> Rejected because game history forces the model to calculate current state iteratively. If the model blunders a single coordinate transition, its internal state collapses. Direct FEN input guarantees deterministic board states.</li>
+          </ul>
+
+          <h2>4. What happens internally?</h2>
+          <p>When queried, the input prompt supplies a static board configuration in FEN notation along with active player information. The tokenizer breaks this into token indices. During forward passes, these are mapped to embeddings, augmented by our custom LoRA adapters, and passed through Gemma 4's transformer blocks. The model enters its native reasoning mode, outputting thoughts within <code>&lt;think&gt;</code> tags where it evaluates material balances, maps tactical threats, and lists candidate moves. Once it outputs the closing tag, it outputs the final suggested move in UCI format.</p>
+
+          <h2>5. What are the bottlenecks?</h2>
+          <p>The primary bottlenecks are <strong>autoregressive decoding latency</strong> (generating the chain-of-thought tokens takes several seconds) and <strong>VRAM limits during training</strong> (fitting a 12B parameter model into standard 16GB free-tier GPUs requires aggressive quantization and memory management).</p>
+
+          <h2>6. What are the scaling limits?</h2>
+          <p>Scaling limits are defined by the size of the LoRA adapter's rank ($r$). If the rank is too low, the model fails to learn the complex spatial transformations required to calculate moves. If too high, it triggers Out-Of-Memory (OOM) errors during backward propagation. Additionally, model quality is capped by the fidelity of the reasoning traces in the training set.</p>
+
+          <h2>7. What would FAANG-level engineers do differently?</h2>
+          <p>FAANG engineers would not use a single adapter. They would build a mixture-of-experts (MoE) pipeline, combining a reinforcement learning value network (AlphaZero style) for move ranking, a fast speculative decoding engine to bypass reasoning token latency, and a massive TPU cluster to perform full parameter training on a 100B+ model using human grandmaster gameplay paired with reinforcement learning feedback loop (RLHF).</p>
+
+          <h2>System Architecture Overview</h2>
+          <p>The system is split across two environments: a local low-power environment (Mac Mini M4) used for raw dataset compilation, filtering, and local inference validation, and a cloud-based environment (Kaggle T4 x2) used for high-compute model parameters optimization via QLoRA training.</p>
+        </section>
+
+        <!-- SECTION 2: HARDWARE ARCHITECTURE -->
+        <section id="hardware" class="doc-section">
+          <h1>Hardware Architecture & Constraints</h1>
+          <p>This chapter provides the quantitative arithmetic behind running a 12B parameter model on memory-constrained consumer systems. Our infrastructure consists of an M4 Mac Mini (16GB RAM) and free cloud GPUs (Kaggle Dual T4 with 16GB VRAM each).</p>
+
+          <h2>Gemma 4 Family Profiles</h2>
+          <p>The Gemma 4 model family spans multiple sizes tailored for different compute targets:</p>
+          <ul>
+            <li><strong>Gemma 4 12B Unified:</strong> An encoder-free unified multimodal model. Rather than using external encoders, vision and audio are directly projected into the text embedding space, allowing the core decoder-only transformer to process multimodal tokens natively.</li>
+            <li><strong>Gemma 4 E4B (Effective 4.5B):</strong> Designed for edge and mobile ergonomics. It features Per-Layer Embeddings (PLE) where each layer has a specialized embedding space, giving it 4.5B effective parameters while only loading 3.6B unique weights into memory.</li>
+            <li><strong>Gemma 4 E2B (Effective 2.3B):</strong> A lightweight version (1.5B active parameters) optimized for running on mobile devices under a 1 GB memory envelope using Quantization-Aware Training (QAT).</li>
+          </ul>
+
+          <h2>Apple Silicon Unified Memory Architecture (UMA) vs. Discrete GPUs</h2>
+          <p>A critical architectural factor for local execution is the memory interface. On consumer NVIDIA GPUs (e.g. RTX 4070/4080), the CPU and GPU are separated by the PCIe bus. Moving weights or activation layers between system RAM and GPU VRAM introduces a severe PCIe bandwidth bottleneck.
+          <br>
+          Conversely, Apple Silicon's <strong>Unified Memory Architecture (UMA)</strong> on the Mac Mini M4 shares a single memory pool between the CPU, GPU, and NPU. Runtimes like Ollama (0.19+ with native MLX backend) achieve zero-copy execution—the GPU processes weights directly from system RAM, bypassing PCIe transfer times entirely. This allows larger models (e.g., 26B MoE or 31B dense) to run with high interactive token rates (up to 112 tok/s decode for 35B models) on systems with 32GB or more unified memory, though on 16GB or 24GB machines the performance benefits drop, reverting to llama.cpp Metal backends.</p>
+
+          <h2>The VRAM Math of Gemma 4 12B</h2>
+          <p>To understand why specific configuration choices are made, we must compute the exact memory consumption during training and inference.</p>
+
+          <h3>Inference VRAM Profile (4-bit Quantized)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Memory Component</th>
+                <th>Calculation Formula / Source</th>
+                <th>Allocated VRAM</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Model Weights</td>
+                <td>$12.5 \times 10^9 \text{ parameters} \times 0.5 \text{ bytes (4-bit)}$</td>
+                <td>~6.25 GB</td>
+              </tr>
+              <tr>
+                <td>KV Cache (Context = 1024)</td>
+                <td>Grouped-Query Attention (GQA) + Alternating Local Layers</td>
+                <td>~125 MB</td>
+              </tr>
+              <tr>
+                <td>Activation Buffers & OS Overhead</td>
+                <td>Runtime state tensors + CUDA context allocation</td>
+                <td>~1.00 GB</td>
+              </tr>
+              <tr style="font-weight: bold;">
+                <td>Total Inference VRAM</td>
+                <td>Weights + KV Cache + Activation Buffers</td>
+                <td>~7.38 GB</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>Understanding Shared and Grouped KV Caches</h3>
+          <p>In standard Multi-Head Attention (MHA), the KV cache size grows quadratically with sequence length and requires storing distinct key and value vectors for every single head at every layer. Gemma 4 introduces two significant optimizations:</p>
+          <ol>
+            <li><strong>Grouped-Query Attention (GQA):</strong> Key/value heads are grouped (typically 8 query heads share 1 KV group). This reduces the KV cache memory footprint by 75-80% out of the box.</li>
+            <li><strong>Alternating Hybrid Attention:</strong> Gemma 4 layers alternate (e.g. 5:1 ratio) between <em>local sliding-window attention</em> and <em>global full-context attention</em>. Local layers only attend to a small context window (e.g. $W = 512$ or $1024$ tokens), meaning their KV cache footprint is bounded and does not grow with the total sequence length.</li>
+          </ol>
+          <p>Mathematically, the active KV cache memory size at token index $t$ is calculated as:</p>
+          <p>$$\text{KV Cache Size} = 2 \times \text{BytesPerParam} \times d_{\text{head}} \times \left( \sum_{l \in \text{Global}} g_{l} \times t + \sum_{l \in \text{Local}} g_{l} \times \min(t, W) \right)$$</p>
+          <p>Where $g_l$ is the number of KV groups at layer $l$, and $W$ is the sliding-window width. For a context length of 1024, this reduces the KV cache footprint of the 12B model from ~500 MB (MHA) to just ~125 MB.</p>
+
+          <h3>Training VRAM Profile (FP16 Full Tuning vs. 4-bit QLoRA)</h3>
+          <p>Full fine-tuning requires tracking the model weights, gradients, and optimizer states for the entire model. For a 12B parameter model in FP16, this requires:</p>
+          <ul>
+            <li><strong>Model Weights (FP16):</strong> $12.5\text{B} \times 2\text{ bytes} = 25\text{ GB}$</li>
+            <li><strong>Gradients (FP16):</strong> $12.5\text{B} \times 2\text{ bytes} = 25\text{ GB}$</li>
+            <li><strong>AdamW Optimizer States (FP32):</strong> $12.5\text{B} \times 8\text{ bytes} = 100\text{ GB}$</li>
+            <li><strong>Activations:</strong> (varies with context length, typically > 20 GB)</li>
+            <li style="color: var(--danger); font-weight: bold;">Total VRAM required for full training: > 170 GB</li>
+          </ul>
+          <p>Since the Kaggle T4 GPU only provides <strong>16GB VRAM</strong>, full fine-tuning is physically impossible. We must use QLoRA (Quantized Low-Rank Adaptation):</p>
+          <ul>
+            <li><strong>Base Model Weights (Frozen, 4-bit NF4):</strong> ~6.25 GB</li>
+            <li><strong>Active Adapters (LoRA, $r=16$ targeting all modules):</strong> ~250 MB</li>
+            <li><strong>Gradients (for Adapters only):</strong> ~250 MB</li>
+            <li><strong>Optimizer States (AdamW 32-bit, for Adapters only):</strong> ~1 GB</li>
+            <li><strong>Activation Memory (with Gradient Checkpointing):</strong> ~4 GB</li>
+            <li style="color: var(--success); font-weight: bold;">Total VRAM required for QLoRA: ~11.75 GB (Fits comfortably within 16GB)</li>
+          </ul>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Fitting the parameter updates of a large 12.5-billion parameter model into a hardware budget that is an order of magnitude smaller than standard training configurations.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>QLoRA freezes the base model and quantizes it to 4-bit, keeping base weights in low VRAM while routing gradients through small, dense trainable adapter matrices. This reduces the parameter footprint by 99.8% while maintaining competitive evaluation performance.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <ul>
+            <li><strong>Standard LoRA (FP16):</strong> Rejected because 25GB base model weights exceed the 16GB capacity of the T4 GPU.</li>
+            <li><strong>CPU Fine-Tuning:</strong> Rejected because training throughput is several orders of magnitude slower, making even a 5K dataset take months to complete.</li>
+            <li><strong>Offloading Parameters to Disk/System RAM:</strong> Rejected because the PCIe communication bottlenecks between GPU and CPU slow down backward passes to an unusable level.</li>
+          </ul>
+
+          <h3>4. What happens internally?</h3>
+          <p>The model loads into GPU memory. The frozen base weights are quantized using NormalFloat4 (NF4) data type. Every forward pass, the quantized weights are de-quantized to FP16 to calculate activations, and the inputs are simultaneously forwarded through the parallel LoRA adapter layers. Backpropagation only calculates derivatives for the LoRA adapter layers, leaving the NF4 base weights untouched.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>Quantization/de-quantization overhead. Constant conversion between NF4 and FP16 during forward and backward passes adds computing overhead compared to unquantized training, increasing step time.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>The maximum batch size is limited to 1, and the sequence length is capped at 1024. Pushing context lengths beyond 2048 causes immediate Out-Of-Memory errors due to quadratic growth of the attention activation maps.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would bypass quantization entirely and run full fine-tuning. They would use Sharded Optimizer States (ZeRO-3) across thousands of H100 GPUs, distributing model weights, gradients, and activation states dynamically, ensuring zero compute overhead from quantization steps.</p>
+        </section>
+
+        <!-- SECTION 3: DATASET ENGINEERING -->
+        <section id="dataset" class="doc-section">
+          <h1>Dataset Engineering</h1>
+          <p>This chapter analyzes data curation, feature balancing, and formatting choices required to guide Gemma 4's chess calculations.</p>
+
+          <div class="diagram-container">
+            <div class="mermaid">
+flowchart TD
+    A[Raw Lichess DB Parquet] -->|Stream Partitions| B[Curation Gate]
+    B -->|Filter depth >= 18 & Eval < 10.0| C[Phase Sampler]
+    C -->|Stratified Balance: 33.3% per Phase| D[Heuristic Parser]
+    D -->|Extract material, checks, captures| E[Reasoning Synthesis]
+    E -->|Inject ChatML/Gemma4 template| F[chess_sft_dataset.jsonl]
+            </div>
+          </div>
+
+          <h2>Data Stratification Matrix</h2>
+          <p>To prevent the model from overfitting to common openings or becoming clueless in endgames, our data sampler balances positions across a strict phase and evaluation profile:</p>
+          
+          <table>
+            <thead>
+              <tr>
+                <th>Game Phase</th>
+                <th>Move Range</th>
+                <th>Target Ratio</th>
+                <th>Description / Curation Focus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Opening</td>
+                <td>1 - 10</td>
+                <td>33.3%</td>
+                <td>Book moves, center tension, development, and castling setup.</td>
+              </tr>
+              <tr>
+                <td>Middlegame</td>
+                <td>11 - 30</td>
+                <td>33.3%</td>
+                <td>Tactical complexity, piece imbalances, forks, pins, and dynamic attacks.</td>
+              </tr>
+              <tr>
+                <td>Endgame</td>
+                <td>31+</td>
+                <td>33.3%</td>
+                <td>Pawn promotion paths, king activity, rook endgames, and simplified calculations.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>The Curation & Sampler Algorithm</h2>
+          <p>We implement a custom Python generator that filters out noise from the Lichess database. Curation relies on strict <strong>dataset pruning steps</strong> to select high-value training vectors:</p>
+          <ul>
+            <li><strong>Positional Quality:</strong> Only positions evaluated at a depth $\ge 18$ are included, ensuring engine recommendations are strategically sound.</li>
+            <li><strong>Evaluation Window:</strong> Positions with extreme scores ($|\text{eval}| > 10.0$ centipawns) are discarded. In these "dead-lost" or "dead-won" states, move quality degrades and training gradients flatten out. Mate-in-1 cases are also pruned as they lack strategic value.</li>
+            <li><strong>Positional Sharpness:</strong> We prioritize "sharp" tactical coordinates where the difference in evaluation between the best engine move and the second-best candidate is greater than 50 centipawns. This forces the model to learn critical decision gates.</li>
+          </ul>
+
+          <h2>Board Representation & Tokenization Pathologies</h2>
+          <p>Standard Forsyth-Edwards Notation (FEN) strings (e.g., <code>rnbqkbnr/pppppppp/...</code>) are highly problematic for standard LLMs. The SentencePiece tokenizer (with its 262,000 token vocabulary) merges character sequences unpredictably based on byte frequency. For example, the string <code>"rnbq"</code> might be tokenized as a single merged token, whereas <code>"r1bq"</code> is split into three. This destroys the model's spatial perception of individual squares.</p>
+          <p>To solve this, we transition from raw FEN to a <strong>Special-Token Square/Piece Encoding</strong> (inspired by the AIcrowd Global Chess Challenge). We register custom tokens for each square (<code>&lt;a1&gt;</code> to <code>&lt;h8&gt;</code>) and piece type (<code>&lt;White_Rook&gt;</code>, <code>&lt;Black_Knight&gt;</code>, etc.). The board state is represented as a structured sequence of 64 square-piece pairs:
+          <br>
+          <code>&lt;a1&gt;&lt;White_Rook&gt;&lt;b1&gt;&lt;White_Knight&gt;...&lt;h8&gt;&lt;Black_Rook&gt;</code>
+          <br>
+          This guarantees that the tokenizer treats squares and pieces as atomic units, preventing token-merging errors, reducing board state length to exactly 128 tokens, and accelerating training convergence.</p>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Creating a high-quality, balanced, and diverse training dataset without spending computational hours running Stockfish from scratch or spending cash on API keys for all positions.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>We choose to parse the pre-existing 800M position Lichess evaluation dataset. We extract the metadata (FEN, depth, centipawn score, best move), and construct a hybrid training structure: utilizing hard-coded heuristics and tactical checkers (via python-chess) to build the structured chain of thought, while selectively routing the most complex tactical nodes through the Gemini API for natural language enrichment.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <ul>
+            <li><strong>Raw PGN game collections:</strong> Rejected because the model fails to associate game steps with positional assessments. It learns sequence probabilities (opening theory) but cannot solve tactical puzzles when thrown into custom mid-game board layouts.</li>
+            <li><strong>Using Gemini for all reasoning traces:</strong> Rejected due to API rate limits (250 requests/day on the free tier). Generating 50K traces would take over 6 months.</li>
+            <li><strong>Standard template text without chess heuristics:</strong> Rejected because simple templates like "Move Nf3 is good" do not provide the reasoning gradient required for the model's thinking parameters to build chess representations.</li>
+          </ul>
+
+          <h3>4. What happens internally?</h3>
+          <p>The sampler streams parquet partitions. It extracts the FEN string, validates legality, checks material balances, runs path searches for checks, captures, and pin attacks using python-chess, and formats this raw structural state into a structured Markdown text block within the <code>&lt;think&gt;</code> container of the training JSONL file.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>Local disk I/O and processing speed of streaming millions of rows of Parquet files on a single machine. Filtering data scales linearly with Lichess dataset size.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>The system is limited by the single-thread CPU speed of python-chess when computing board features (e.g. checking all legal moves and evaluating attacks for every position).</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would use Apache Spark running on a distributed CPU cluster to process the entire Lichess dataset in parallel. They would run massive distributed engines to generate custom, deep-search tree nodes for each position, creating millions of multi-turn dialogues where the engine critiques the LLM's suggested lines, feeding the outputs into a global RL training pipeline.</p>
+        </section>
+
+        <!-- SECTION 4: REASONING GENERATION PIPELINE -->
+        <section id="reasoning" class="doc-section">
+          <h1>Reasoning Generation Pipeline</h1>
+          <p>This section details the algorithmic construction of the chain-of-thought (CoT) reasoning traces that instruct Gemma 4 on positional analysis.</p>
+
+          <h2>1. What problem are we solving?</h2>
+          <p>Fine-tuning next-token predictions on pure moves (e.g., `e2e4`) results in the model memorizing coordinates without learning positional logic, leading to structural instability and a high illegal move rate. We must supply intermediate reasoning tokens that map board features to coordinate outputs.</p>
+
+          <h2>2. Why is this approach chosen?</h2>
+          <p>We implement a dual-tier generation pipeline. The first tier utilizes a fast, local **heuristic template engine** powered by `python-chess` that detects checks, captures, material states, and tactical pins. The second tier uses the **Gemini 3.5 Flash API** to enrich these structural features into natural, GM-level explanations for a subset of the dataset, combining computational efficiency with natural syntax quality.</p>
+
+          <h2>3. Why are alternatives rejected?</h2>
+          <ul>
+            <li><strong>Pure Local Stockfish Output:</strong> Stockfish outputs move statistics and PV lines, which lack explainability tokens needed for natural language fine-tuning.</li>
+            <li><strong>Full GPT-4o Annotation:</strong> Cost-prohibitive. Generating 50K detailed board critiques on commercial models exceeds $300, which conflicts with our zero-budget requirement.</li>
+          </ul>
+
+          <h2>4. What happens internally?</h2>
+          <p>The dataset compiler reads a FEN string, initializes a board object, counts material balance (e.g., $+1$ pawn), checks if the active king is under attack, searches for immediate hanging pieces, and drafts a structured critique. When the Gemini API is utilized, we inject this structured data into the API prompt, requesting a natural translation of the tactical observations.</p>
+
+          <div class="code-header">Template Heuristic Logic snippet</div>
+          <pre><code class="language-python"># Example of heuristic feature injection
+def get_positional_heuristics(board):
+    heuristics = []
+    # Material count
+    wp = len(board.pieces(chess.PAWN, chess.WHITE))
+    bp = len(board.pieces(chess.PAWN, chess.BLACK))
+    heuristics.append(f"Material balance: White pawns={wp}, Black pawns={bp}")
+    
+    # Active threats
+    if board.is_check():
+        heuristics.append("Active check detected on the king.")
+    
+    # Hanging pieces
+    for square in chess.SQUARES:
+        piece = board.piece_at(square)
+        if piece and board.attackers(not piece.color, square) and not board.attackers(piece.color, square):
+            heuristics.append(f"Hanging piece: {piece.symbol()} on {chess.square_name(square)}")
+            
+    return "\n".join(heuristics)</code></pre>
+
+          <h2>5. What are the bottlenecks?</h2>
+          <p>Rate-limiting of the Gemini free tier (RPM limits) slows down the bulk generation steps, necessitating exponential backoff delays in our scripts.</p>
+
+          <h2>6. What are the scaling limits?</h2>
+          <p>The scalability of the Gemini API approach is strictly limited by the free daily quota (250 requests/day). Pushing dataset sizes past 10,000 samples requires switching entirely to local templates or purchasing API credits.</p>
+
+          <h2>7. What would FAANG-level engineers do differently?</h2>
+          <p>They would train a secondary, specialized "critic" model using reinforcement learning. This critic model would evaluate millions of positions, compare them with neural evaluations, write distinct, high-fidelity critiques, and refine them via self-critique loops (RLAIF) before compiling the final SFT corpus.</p>
+        </section>
+
+        <!-- SECTION 5: FINE-TUNING ARCHITECTURE -->
+        <section id="finetuning" class="doc-section">
+          <h1>Fine-Tuning Architecture</h1>
+          <p>This chapter exposes the low-level math and performance libraries driving parameters adjustment inside the GPU.</p>
+
+          <h2>LoRA & PEFT Methodologies</h2>
+          <p>Parameter-Efficient Fine-Tuning (PEFT) scales updates by isolating trainable weights from frozen base weights, drastically reducing the computational footprint. Here is how modern approaches compare:</p>
+          <ul>
+            <li><strong>LoRA (Low-Rank Adaptation):</strong> Freezes the base weight matrix $W_0 \in \mathbb{R}^{d \times k}$ and models its update $\Delta W$ as a product of two low-rank matrices $B \in \mathbb{R}^{d \times r}$ and $A \in \mathbb{R}^{r \times k}$ (with $r \ll d, k$). Since the active weight matrix is $W = W_0 + \frac{\alpha}{r} (B \cdot A)$, the number of parameters to optimize drops by 99.8%.</li>
+            <li><strong>DoRA (Weight-Decomposed Low-Rank Adaptation):</strong> Decomposes the weights into Magnitude ($M$) and Direction ($V$) components. It applies LoRA updates specifically to the Direction matrix while adjusting Magnitude independently. This mimics the learning dynamics of full fine-tuning more closely, helping the model learn complex structural mappings (like chess geometries) with fewer errors.</li>
+            <li><strong>LoRA+:</strong> Solves the learning rate bottleneck in standard LoRA. In standard LoRA, matrices $A$ and $B$ share a learning rate. LoRA+ introduces a ratio where the learning rate for matrix $B$ is set significantly higher than for matrix $A$ ($\eta_B = \gamma \cdot \eta_A$). This balances the updating speeds of the down-projection ($A$) and up-projection ($B$) networks, leading to faster and more stable adapter convergence.</li>
+          </ul>
+
+          <h2>LoRA Mathematical Formulation</h2>
+          <p>Low-Rank Adaptation restricts weight updates by factoring the weight update matrix $\Delta W$ into two low-rank matrices $A$ and $B$. Given a base weight layer $W_0 \in \mathbb{R}^{d \times k}$:</p>
+          
+          <p>$$W = W_0 + \Delta W = W_0 + \frac{\alpha}{r} (B \cdot A)$$</p>
+          
+          <p>Where:</p>
+          <ul>
+            <li>$A \in \mathbb{R}^{r \times k}$ is initialized with a random Gaussian distribution.</li>
+            <li>$B \in \mathbb{R}^{d \times r}$ is initialized to zero, ensuring $\Delta W = 0$ at the start of training.</li>
+            <li>$r$ is the rank (dimension of low-rank subspace, e.g., 16).</li>
+            <li>$\alpha$ is the scaling hyperparameter. The weight update is scaled by $\frac{\alpha}{r}$ to ensure stability when modifying the rank.</li>
+          </ul>
+
+          <h2>Unsloth + QLoRA Utility</h2>
+          <p>Fitting a 12.5B parameter model training run inside a single 16GB GPU is impossible with standard PyTorch trainers due to autograd memory overhead. Unsloth + QLoRA provides a highly optimized implementation that makes this feasible:</p>
+          <ol>
+            <li><strong>Fused Attention & MLP Kernels:</strong> Unsloth replaces PyTorch's generic autograd graph with custom CUDA/Triton kernels that fuse common operations (like RoPE, RMSNorm, and GeLU) into single GPU passes, reducing runtime steps and VRAM overhead.</li>
+            <li><strong>Manual Backpropagation:</strong> Instead of letting PyTorch trace and cache all intermediate tensors for backward passes, Unsloth computes gradients manually, avoiding Python-level memory leaks.</li>
+            <li><strong>Optimized Gradient Checkpointing:</strong> Recalculates the activations of intermediate transformer blocks on-the-fly during the backward pass instead of storing them in memory. This reduces activation memory footprint by up to 60% with only a ~20% penalty in step speed.</li>
+          </ol>
+
+          <h2>NormalFloat4 (NF4) Quantization Mechanics</h2>
+          <p>Gemma 4's base weights are stored in NF4, a data type optimized for normally distributed parameters. Unlike standard uniform integer quantization, NF4 sets asymmetric quantile levels based on the normal distribution function:</p>
+          
+          <p>$$q_i = \frac{1}{2} \left( Q_x\left(\frac{i}{2^k}\right) + Q_x\left(\frac{i+1}{2^k}\right) \right)$$</p>
+          
+          <p>This maps model parameters to 16 discrete states with minimal information loss. Unsloth leverages this directly by performing 4-bit loading and applying optimized Triton GPU kernels to perform the matrix-vector multiplications ($Y = X \cdot W_0 + X \cdot \Delta W$) without translating the entire base model to FP16 in VRAM.</p>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Minimizing compute latency and memory foot-print during backpropagation of the 12B model parameters.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>We use Unsloth + QLoRA targeting all projection modules (<code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code>, <code>gate_proj</code>, <code>up_proj</code>, <code>down_proj</code>). Unsloth replaces PyTorch's autograd graph with custom CUDA/Triton kernels. This allows direct gradient updates and manual backward passes, bypassing intermediate autograd memory leaks.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <ul>
+            <li><strong>Standard PyTorch SFTTrainer:</strong> Rejected because it uses 1.5x to 2x more memory and runs 1.5x slower, causing instant VRAM OOM on 16GB cards when processing batches.</li>
+            <li><strong>Only training Attention modules (q_proj, v_proj):</strong> Rejected because research shows fine-tuning MLP modules is critical for the model to learn complex reasoning and new semantic rules (like chess coordinates).</li>
+          </ul>
+
+          <h3>4. What happens internally?</h3>
+          <p>During the backward pass, Unsloth bypasses the storage of activation states by using gradient checkpointing. It recalculates the activations of the transformer layers on-the-fly during backpropagation, saving up to 60% VRAM in exchange for a minor (~20%) increase in execution steps.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>Memory bandwidth of the older T4 GPUs (GDDR6 speed at 320 GB/s) restricts the de-quantization rate during forward passes.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>Rank size is capped at 64. Exceeding $r=64$ increases adapter parameters beyond the memory capacity of 16GB GPUs, resulting in runtime crashes.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would write custom C++ CUDA kernels designed for specialized hardware topologies (like H100 SXM clusters), bypassing generic PyTorch/Triton wrappers, using FlashAttention-3 for sub-nanosecond attention calculation, and training in native FP8 precision.</p>
+        </section>
+
+        <!-- SECTION 6: TRAINING PIPELINE -->
+        <section id="training" class="doc-section">
+          <h1>Training Pipeline</h1>
+          <p>This chapter provides the tactical execution steps, objectives, and validation gates for each phase of deployment.</p>
+
+          <div class="diagram-container">
+            <div class="mermaid">
+gantt
+    title Project Execution Timeline
+    dateFormat  YYYY-MM-DD
+    section Phase 1
+    Setup & Environment        :a1, 2026-06-08, 1d
+    5K Data compilation        :a2, after a1, 1d
+    Kaggle Baseline training   :a3, after a2, 2d
+    section Phase 2
+    Scale to 50K positions     :b1, after a3, 3d
+    API Reasoning Integration  :b2, after b1, 4d
+    Advanced QLoRA training    :b3, after b2, 3d
+    section Phase 3
+    Inference Wrapper Dev      :c1, after b3, 2d
+    DPO Alignment Stage        :c2, after c1, 3d
+    Production benchmark       :c3, after c2, 2d
+            </div>
+          </div>
+
+          <h2>Phase 1: Proof of Concept (POC)</h2>
+          <ul>
+            <li><strong>Objective:</strong> Verify pipeline integration and base model learnability on 5,000 positions.</li>
+            <li><strong>Engineering Rationale:</strong> A small dataset allows rapid iteration. If the pipeline has bugs (e.g. tokenizer mismatch, incorrect chat template application), we catch it in 20 minutes instead of waiting 10 hours.</li>
+            <li><strong>Expected Output:</strong> A functional 50MB LoRA adapter checkpoint that can run inference.</li>
+            <li><strong>Risks:</strong> Instability of Unsloth install script on custom Kaggle environments.</li>
+            <li><strong>Validation Criteria:</strong> Loss curve decays monotonically; model outputs legal chess notation inside the final response block.</li>
+          </ul>
+
+          <h2>Phase 2: Scale-Up</h2>
+          <ul>
+            <li><strong>Objective:</strong> Expand training data to 50,000 positions and inject high-quality reasoning.</li>
+            <li><strong>Engineering Rationale:</strong> Generalization requires exposure to diverse tactical motifs. 50K positions provide enough gradient steps to map chess board configurations to coordinate outputs.</li>
+            <li><strong>Expected Output:</strong> Fine-tuned model exhibiting strategic reasoning ("center control", "knight outpost").</li>
+            <li><strong>Risks:</strong> Kaggle execution limits (12hr window) causing session timeouts during epoch transitions.</li>
+            <li><strong>Validation Criteria:</strong> Move accuracy vs. Stockfish top-3 moves exceeds 40%.</li>
+          </ul>
+
+          <h2>Phase 3: Production Tuning (DPO)</h2>
+          <ul>
+            <li><strong>Objective:</strong> Implement Direct Preference Optimization to penalize suboptimal legal moves.</li>
+            <li><strong>Engineering Rationale:</strong> Supervised fine-tuning only teaches sequence probabilities. DPO provides an explicit objective that aligns the model to favor the highest evaluation lines.</li>
+            <li><strong>Expected Output:</strong> The model consistently prefers Stockfish's top move over weaker options.</li>
+            <li><strong>Risks:</strong> DPO training collapse (adapters over-optimizing for short output tokens).</li>
+            <li><strong>Validation Criteria:</strong> Centipawn loss falls below 80cp on validation benchmarks.</li>
+          </ul>
+
+          <h2>Warning Flags & Stability Mitigations</h2>
+          <div class="alert alert-warning">
+            <div class="alert-title">Critical Stability Concerns for Gemma 4</div>
+            When fine-tuning Gemma 4 models, pay close attention to these common pitfalls:
+            <ul>
+              <li><strong>Gradient Accumulation Instability:</strong> Gemma 4 models are highly sensitive to massive gradient accumulation steps. Setting accumulation values too high without proper warmup can cause gradient explosion and NaN loss spikes. Ensure a cosine learning rate scheduler is paired with a 5-10% warmup phase, and enforce strict gradient clipping (<code>max_grad_norm = 1.0</code> or <code>0.5</code>).</li>
+              <li><strong>KV-Sharing `use_cache` Bug:</strong> Because Gemma 4 utilizes alternating hybrid attention layers and shared KV layouts, setting <code>use_cache = True</code> during training causes computational graph corruption and instant model crashes. Always set <code>model.config.use_cache = False</code> before invoking the SFTTrainer, and re-enable it only after exporting the weights for inference.</li>
+            </ul>
+          </div>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Iteratively building, verifying, and scaling a complex deep learning project without losing progress to system timeouts or incorrect assumptions.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>A phased milestone architecture. Each phase contains clear exit gates, preventing scaling up data until the underlying adapter parameters are proven to be learning.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <p>We rejected building the entire pipeline and running a 100K training run directly. If a token mask is misaligned, the model would train for 10 hours only to output garbage tokens, wasting valuable GPU hours.</p>
+
+          <h3>4. What happens internally?</h3>
+          <p>Gradients are calculated, metrics are logged to TensorBoard, and checkpoints are written to disk. If a phase validation fails, we roll back to the previous stable adapter configuration.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>The time required to run manual evaluations between phases, and the manual upload/download steps to sync checkpoints.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>The maximum time limit of free GPU allocations (30 hours/week) restricts the number of complete parameter sweeps we can perform in Phase 2 and 3.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would automate the transition between phases using a CI/CD infrastructure (e.g. Kubeflow or MLflow). Once Phase 1 SFT meets target validation loss, it automatically triggers Phase 2 scaling, runs the evaluation benchmarks, pushes the model to a staging server, and runs DPO optimization without human intervention.</p>
+        </section>
+
+        <!-- SECTION 7: EVALUATION FRAMEWORK -->
+        <section id="evaluation" class="doc-section">
+          <h1>Evaluation Framework</h1>
+          <p>This chapter defines the metrics used to measure suggestion quality and verify model performance.</p>
+
+          <h2>Key Evaluation Metrics</h2>
+          <ul>
+            <li><strong>Top-1 Accuracy:</strong> Checks if the model's primary move matches Stockfish's top recommended move. Target: &gt;35% on validation set.</li>
+            <li><strong>Top-3 Accuracy:</strong> Checks if the model's suggested move is within Stockfish's top 3 candidate moves. Target: &gt;55% on validation set.</li>
+            <li><strong>Centipawn Loss:</strong> Measures the quality drop of the model's move vs. the engine's choice:
+            <p>$$\text{Loss} = \text{Eval}_{\text{Stockfish}} - \text{Eval}_{\text{Model}}$$</p>
+            An average loss &lt;80 centipawns indicates GM-level positional competence.</li>
+            <li><strong>Syntactic Legality Rate:</strong> The percentage of generated moves that are structurally valid UCI/SAN strings. Target: &gt;98%.</li>
+          </ul>
+
+          <h2>Practical Guide to Measuring Chess Intelligence</h2>
+          <p>Evaluating a chess model requires balancing fast validation loops with long-term play quality. We compare the three primary paradigms:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Evaluation Metric</th>
+                <th>Engineering Advantage</th>
+                <th>Primary Limitation</th>
+                <th>Best Used For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Move Prediction (Top-K)</strong></td>
+                <td>Fastest to compute; simple string checking against held-out positions.</td>
+                <td>Doesn't account for alternative, equally valid tactical lines (false negatives).</td>
+                <td>Quick verification of model learning during training runs.</td>
+              </tr>
+              <tr>
+                <td><strong>Centipawn Loss (cp)</strong></td>
+                <td>Measures the actual tactical cost/damage of the model's suggested move.</td>
+                <td>Requires spinning up local Stockfish instances during evaluation, adding CPU overhead.</td>
+                <td>Assessing overall positional and tactical competence.</td>
+              </tr>
+              <tr>
+                <td><strong>Simulated Elo Matches</strong></td>
+                <td>Measures long-horizon play stability and endgame coordination.</td>
+                <td>Slow; requires playing out hundreds of full games, introducing high variance.</td>
+                <td>Final validation of the serving candidate against Maïa or Stockfish baselines.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Validating whether our model's suggestions are improving without wasting GPU hours or introducing statistical biases.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>We construct a static validation benchmark consisting of 2,000 positions held out from training. This benchmark is balanced across game phases and tactical situations. We compute exact next-token matches against Stockfish outputs to track performance over epoch checkpoints.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <ul>
+            <li><strong>Elo Rating Matches Only:</strong> Rejected because playing game matches is highly slow and introduces high variance depending on opening configurations. It does not provide direct, granular feedback on positional calculations.</li>
+            <li><strong>Evaluating on Training Set:</strong> Rejected because it fails to measure generalization, indicating high performance even if the model has memorized game lines.</li>
+          </ul>
+
+          <h3>4. What happens internally?</h3>
+          <p>During evaluation steps, the model runs batch inference on the validation set with temperature=0 (deterministic). We check if the generated string matches the ground truth coordinate. We calculate the average loss and plot it against training steps.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>The time required to run inference on 2,000 test positions. Doing this every 100 steps would double training time; we restrict it to epoch boundaries.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>The static validation set might not capture rare edge cases, meaning the model could score high on benchmarks but blunder when placed in complex endgame coordinates.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would maintain a dynamic evaluation pipeline, running real-time matches against various baseline engines (e.g. different Elo configurations of Stockfish and Maïa Chess). They would compute the true Elo rating using Bayesian Elo estimators, generating confidence intervals based on thousands of matches run in parallel on CPU clusters.</p>
+        </section>
+
+        <!-- SECTION 8: INFERENCE SYSTEM -->
+        <section id="inference" class="doc-section">
+          <h1>Inference System</h1>
+          <p>This chapter discusses the implementation of our local inference wrapper (<code>chess_inference.py</code>), move validation layers, and comparative serving engine architectures.</p>
+
+          <h2>Comparative Local Serving Engine Stack</h2>
+          <p>Choosing the correct inference runtime is critical for managing latency and memory during interactive play. We compare the major engines available in 2026:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Serving Engine</th>
+                <th>Core Optimizations</th>
+                <th>Hardware Target</th>
+                <th>Best For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>vLLM</strong></td>
+                <td>PagedAttention, Continuous Batching, high-concurrency scheduling.</td>
+                <td>NVIDIA / AMD GPUs (Server)</td>
+                <td>High-throughput cloud serving and concurrent API endpoints.</td>
+              </tr>
+              <tr>
+                <td><strong>SGLang</strong></td>
+                <td>RadixAttention (token-level prefix caching), zero-overhead scheduler, native regex/JSON constraints.</td>
+                <td>NVIDIA / AMD GPUs (Local & Server)</td>
+                <td>Structured generation, lowest interactive latency (BS=1), and agent loops with shared prefixes (e.g. repeated board analysis).</td>
+              </tr>
+              <tr>
+                <td><strong>Ollama</strong></td>
+                <td>Zero-config wrapper. Switchable backends (uses native MLX on M1-M4 Macs with $\ge 32$GB RAM).</td>
+                <td>Apple Silicon / Consumer GPUs</td>
+                <td>Ergonomic developer experience and rapid prototyping on local Mac/PC environments.</td>
+              </tr>
+              <tr>
+                <td><strong>llama.cpp</strong></td>
+                <td>GGUF quantization, compiled C/C++ execution, Metal/Vulkan hybrid CPU/GPU execution.</td>
+                <td>Universal (CPUs, GPUs, Edge)</td>
+                <td>Universal fallback, low-memory machines, and hybrid CPU/GPU inference.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>Inference Pipeline Sequence</h2>
+          <div class="diagram-container">
+            <div class="mermaid">
+sequenceDiagram
+    participant User
+    participant Wrapper as chess_inference.py
+    participant LLM as Gemma 4 12B LoRA
+    participant Engine as python-chess / Stockfish
+    
+    User->>Wrapper: Send FEN string
+    Wrapper->>Engine: Generate legal moves list
+    Wrapper->>LLM: Format prompt (FEN + Legal Moves)
+    LLM->>LLM: Autoregressively compute CoT
+    LLM->>Wrapper: Return Move Token (e.g., e2e4)
+    Wrapper->>Engine: Verify move legality
+    alt Move is legal
+        Wrapper->>User: Return Move & Explanation
+    else Move is illegal
+        Wrapper->>LLM: Re-sample with Temp=0.7 (Max 3 attempts)
+        LLM->>Wrapper: Return alternative move
+        Wrapper->>Engine: Verify move legality
+        alt Re-sample succeeds
+            Wrapper->>User: Return Move & Explanation
+        else Re-sample fails
+            Wrapper->>Engine: Query fallback Stockfish
+            Engine->>Wrapper: Return engine move
+            Wrapper->>User: Return engine move + model explanation
+        end
+    end
+            </div>
+          </div>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Ensuring 100% legal chess play at the API boundary, even when the model makes a mistake, without adding excessive latency.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>We wrap the LLM with a rule-based validation loop (`python-chess`). If the model's primary suggestion violates chess geometry or game state, we trigger a fast temperature-based re-sampling pass. If that also fails, we fall back to a local Stockfish executable, preserving execution flow.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <p>We rejected allowing raw model output to pass through to the client unvalidated, because user experience collapses immediately if the coach suggests a rook jumping over a knight illegally.</p>
+
+          <h3>4. What happens internally?</h3>
+          <p>The FEN is mapped to a board state. The string suggested by the model is matched against legal moves in the validation array. If a match occurs, the loop breaks and the output is serialized.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>The time-to-first-token latency during re-sampling, which increases exponentially if multiple retries are triggered.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>Single-user memory bounds. If the local system is executing multiple parallel inference threads, unified memory swaps parameters to storage, degrading latency.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would execute **speculative decoding** combined with a custom tokenizer that masks out logits of illegal coordinates during the softmax calculation step in C++ (avoiding post-generation regex parsing entirely).</p>
+        </section>
+
+        <!-- SECTION 9: PROJECT FILE GUIDE -->
+        <section id="files" class="doc-section">
+          <h1>Project File Guide</h1>
+          <p>This chapter serves as a codebase architectural directory, detailing the role, inputs, and boundaries of each script.</p>
+
+          <details class="spec-accordion">
+            <summary>config.py</summary>
+            <div class="accordion-content">
+              <p><strong>Purpose:</strong> Stores training hyperparameters, filesystem directories, model checkpoints, and local API keys.</p>
+              <p><strong>Dependencies:</strong> None (standard python library).</p>
+              <p><strong>Inputs:</strong> None.</p>
+              <p><strong>Outputs:</strong> Configuration namespaces used by SFT and inference scripts.</p>
+            </div>
+          </details>
+
+          <details class="spec-accordion">
+            <summary>generate_dataset.py</summary>
+            <div class="accordion-content">
+              <p><strong>Purpose:</strong> Streams, filters, and balances chess positions from the Lichess Parquet database, formatting them with templates.</p>
+              <p><strong>Dependencies:</strong> `python-chess`, `datasets`, `pandas`.</p>
+              <p><strong>Inputs:</strong> Raw HuggingFace streaming dataset.</p>
+              <p><strong>Outputs:</strong> `chess_sft_dataset.jsonl` containing token-ready JSON blocks.</p>
+            </div>
+          </details>
+
+          <details class="spec-accordion">
+            <summary>enhance_reasoning.py</summary>
+            <div class="accordion-content">
+              <p><strong>Purpose:</strong> Enriches template-based entries with high-quality natural language critiques via Gemini API calls.</p>
+              <p><strong>Dependencies:</strong> `google-generativeai`, `json`.</p>
+              <p><strong>Inputs:</strong> Intermediate JSONL files containing structural position heuristics.</p>
+              <p><strong>Outputs:</strong> Finished SFT corpus with enriched `assistant` tags.</p>
+            </div>
+          </details>
+
+          <details class="spec-accordion">
+            <summary>train_kaggle.py</summary>
+            <div class="accordion-content">
+              <p><strong>Purpose:</strong> Performs QLoRA fine-tuning on the 12B model using Unsloth's optimized trainer loop on dual T4 GPUs.</p>
+              <p><strong>Dependencies:</strong> `unsloth`, `torch`, `trl`, `transformers`.</p>
+              <p><strong>Inputs:</strong> `chess_sft_dataset.jsonl` + frozen base weights.</p>
+              <p><strong>Outputs:</strong> Save directories containing adapter configurations and LoRA tensors.</p>
+            </div>
+          </details>
+
+          <details class="spec-accordion">
+            <summary>chess_inference.py</summary>
+            <div class="accordion-content">
+              <p><strong>Purpose:</strong> Wrapper API that loads model/adapter, prompts, parses output, and runs legal filters.</p>
+              <p><strong>Dependencies:</strong> `mlx-lm` or `llama_cpp`, `python-chess`.</p>
+              <p><strong>Inputs:</strong> Raw FEN strings.</p>
+              <p><strong>Outputs:</strong> Validated move suggestion + coaching description text block.</p>
+            </div>
+          </details>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Organizing a modular codebase that isolates data engineering from model training and deployment concerns.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>Strict separation of concerns. Data parsing (`generate_dataset.py`) can be updated without touching training scripts, and serving engines can change without breaking dataset dependencies.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <p>We rejected writing a single master script. Monolithic machine learning scripts are difficult to debug, prone to import errors, and waste GPU hours if data preparation steps crash inside training contexts.</p>
+        </section>
+
+        <!-- SECTION 10: RISK REGISTER DEEP DIVE -->
+        <section id="risks" class="doc-section">
+          <h1>Risk Register Deep Dive</h1>
+          <p>This chapter provides diagnostic guidelines for common training failures and infrastructure limits.</p>
+
+          <div class="engineering-grid">
+            <div class="eng-card">
+              <h4>1. VRAM Out-of-Memory (OOM)</h4>
+              <p><strong>Cause:</strong> Activation spikes during attention forward pass on long sequences.<br>
+              <strong>Mitigation:</strong> Set batch size to 1, enable gradient checkpointing, use Unsloth's optimized loaders, and enforce a strict 1024 sequence truncation limit in the dataset tokenizer config.</p>
+            </div>
+            
+            <div class="eng-card">
+              <h4>2. Gradient Collapse / Exploding Loss</h4>
+              <p><strong>Cause:</strong> Learning rate set too high ($> 5 \times 10^{-4}$), causing model weights to updates outside the stable numerical boundaries.<br>
+              <strong>Mitigation:</strong> Implement a cosine learning rate scheduler with a warmup phase (5% of steps) and apply gradient clipping (<code>max_grad_norm = 1.0</code>).</p>
+            </div>
+            
+            <div class="eng-card">
+              <h4>3. Move Hallucinations (Illegal Moves)</h4>
+              <p><strong>Cause:</strong> Model attempts to play moves that do not match the physical state of the board.<br>
+              <strong>Mitigation:</strong> Supply the active legal move list directly in the user prompt to bound sequence prediction, and implement a regex-based python-chess verification loop at the API layer.</p>
+            </div>
+          </div>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Handling model degradation, training instability, and software system crashes during deep learning runs.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>A combination of proactive mathematical constraints (NF4 scaling, gradient clipping) and reactive software fallbacks (regex parsing, legal check loops) to ensure the system is stable.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <p>We rejected relying on the LLM to learn chess rules purely through SFT. Even models like GPT-4 make illegal moves in 5-10% of positions. Hard coding a software verification layer is the only way to guarantee 100% legal play in production.</p>
+
+          <h3>4. What happens internally?</h3>
+          <p>If an illegal move token is generated, the python-chess wrapper catches the exception, registers a failure state, increments temperature, re-prompts the model for an alternative token sequence, and falls back to Stockfish if it continues to fail.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>The re-prompting loop adds latency. If the model generates an illegal move, the secondary inference call doubles user wait time.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>If the model is severely undertrained, it may trigger constant fallback loops, rendering the LLM suggestions useless as the system defaults to pure engine output.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would embed the chess legal move validation directly into the model's custom decoding sampler. During inference, they would mask out the logits of all illegal move tokens before softmax calculation, forcing the model to select from legal coordinates only. This guarantees 100% legal moves in a single forward pass.</p>
+        </section>
+
+        <!-- SECTION 11: FUTURE EVOLUTION -->
+        <section id="evolution" class="doc-section">
+          <h1>Future Evolution</h1>
+          <p>This chapter discusses advanced methods to scale our model's reasoning capabilities and expand its features.</p>
+
+          <h2>Monte Carlo Tree Search (MCTS) Integration</h2>
+          <p>Instead of relying on the LLM to calculate variations, future iterations will integrate the LLM with <strong>Monte Carlo Tree Search (MCTS)</strong>, similar to AlphaGo. The LLM acts as the <strong>Policy Network</strong> (suggesting moves) and the <strong>Value Network</strong> (evaluating states). This allows the system to simulate candidate lines dynamically before generating the final text response.</p>
+
+          <h2>Multimodal Chess Understanding</h2>
+          <p>Gemma 4's unified multimodal architecture allows the model to process image inputs directly. Future versions will bypass FEN conversion: the user can upload a photo of a physical chessboard, and the model's visual projection layers will parse the pieces, map coordinates, and generate the suggestion in a single forward pass.</p>
+
+          <h2>Core Engineering Decisions</h2>
+          <h3>1. What problem are we solving?</h3>
+          <p>Overcoming the fundamental reasoning limits of autoregressive next-token prediction in complex mathematical spaces like chess.</p>
+
+          <h3>2. Why is this approach chosen?</h3>
+          <p>We propose a hybrid system: using the LLM for natural language generation and high-level strategic reasoning, while routing the actual search tree expansion to an external MCTS algorithm or local engine. This ensures the model's thoughts are backed by search calculations.</p>
+
+          <h3>3. Why are alternatives rejected?</h3>
+          <p>We rejected relying on larger model sizes (e.g. training a 70B model). While a 70B model reasons better, it is slow and expensive to host. A hybrid MCTS + 12B model achieves higher play accuracy at a fraction of the cost.</p>
+
+          <h3>4. What happens internally?</h3>
+          <p>When a position is received, the MCTS algorithm expands the game tree by querying the LLM's policy probabilities. It calculates value scores for the leaf nodes, selects the most robust path, and formats this calculated search path into the LLM's prompt, instructing it to generate the strategic commentary.</p>
+
+          <h3>5. What are the bottlenecks?</h3>
+          <p>The compute overhead of running multiple model queries per search step. This increases inference time from milliseconds to seconds.</p>
+
+          <h3>6. What are the scaling limits?</h3>
+          <p>Search depth is limited by the available compute time. If we search too deep, we hit timeout limits during interactive play.</p>
+
+          <h3>7. What would FAANG-level engineers do differently?</h3>
+          <p>They would train a native multimodal model using reinforcement learning with self-play. They would build a specialized compiler that converts board states directly into hardware-optimized tensor shapes, running search-tree lookahead operations directly on GPU blocks, achieving super-human play while generating human-readable strategic rationales in real-time.</p>
+        </section>
+        
+      </div>
+      
+      <!-- Right Table of Contents (Dynamic) -->
+      <aside class="toc-container">
+        <div class="toc-title">On This Page</div>
+        <ul id="toc-list" class="toc-list">
+          <!-- Populated dynamically by script.js -->
+        </ul>
+      </aside>
+      
+    </main>
+  </div>
+
+  <!-- Shared Script -->
+  <script src="script.js"></script>
+</body>
+</html>
